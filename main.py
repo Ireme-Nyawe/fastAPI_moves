@@ -1,3 +1,4 @@
+from http.client import HTTPException
 from typing import List
 from uuid import uuid4
 
@@ -34,3 +35,11 @@ async def get_users():
 async def create_user(user: User):
     db.append(user)
     return user
+
+@app.delete("/api/v1/users/{user_id}")
+async def delete_user(user_id: str):
+    for user in db:
+        if str(user.id) == user_id:
+            db.remove(user)
+            return {"message": "User deleted successfully"}
+    raise HTTPException(status_code=404, detail={f"User with ID {user_id} not found"})
