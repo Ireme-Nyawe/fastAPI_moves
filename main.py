@@ -1,9 +1,10 @@
-from http.client import HTTPException
+from operator import index
+from operator import index
 from typing import List
-from uuid import uuid4
+from uuid import UUID, uuid4
 
-from fastapi import FastAPI
-from models import User, Gender, Role
+from fastapi import FastAPI,HTTPException
+from models import User, Gender, Role,UserUpdate
 
 app = FastAPI()
 
@@ -42,4 +43,22 @@ async def delete_user(user_id: str):
         if str(user.id) == user_id:
             db.remove(user)
             return {"message": "User deleted successfully"}
-    raise HTTPException(status_code=404, detail={f"User with ID {user_id} not found"})
+    raise HTTPException(status_code=404, detail=f"User with ID {user_id} not found")
+
+@app.put("/api/v1/users/{user_id}")
+async def update_user(user_id: UUID, updated_user: UserUpdate):
+    for user in db:
+        if(user.id == user_id):
+            if updated_user.first_name is not None:
+                user.first_name = updated_user.first_name
+            if updated_user.last_name is not None:
+                user.last_name = updated_user.last_name
+            if updated_user.middle_name is not None:
+                user.middle_name = updated_user.middle_name
+            if updated_user.gender is not None:
+                user.gender = updated_user.gender
+            if updated_user.roles is not None:
+                user.roles = updated_user.roles
+            return 
+
+    raise HTTPException(status_code=404, detail=f"User with ID {user_id} not found")
