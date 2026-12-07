@@ -1,12 +1,11 @@
-from operator import index
-from operator import index
-from typing import List
+from typing import List, Optional
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI,HTTPException
-from models import User, Gender, Role,UserUpdate
+from fastapi import FastAPI, HTTPException, Query, status
 
-app = FastAPI()
+from models import Gender, Role, User, UserUpdate
+
+app = FastAPI(title="FastAPI Users", version="1.0.0")
 
 db: List[User] = [
     User(id=uuid4(), 
@@ -24,41 +23,64 @@ db: List[User] = [
     middle_name="karekezi"
     )  
     ]
+
+
+def find_user(user_id: UUID) -> User:
+    for user in db:
+        if user.id == user_id:
+            return user
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail=f"User with ID {user_id} not found",
+    )
+
+
 @app.get("/")
 async def root():
     return {"message": "Hello, World!"}
 
-@app.get("/api/v1/users")
-async def get_users():
-    return db ;
 
-@app.post("/api/v1/users")
+@app.get("/api/v1/users", response_model=List[User])
+async def get_users(
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=10, ge=1, le=100),
+    gender: Optional[Gender] = None,
+    role: Optional[Role] = None,
+):
+    users = db
+
+    if gender is not None:
+        users = [user for user in users if user.gender == gender]
+    if role is not None:
+        users = [user for user in users if role in user.roles]
+
+    return users[skip:skip + limit]
+
+
+@app.get("/api/v1/users/{user_id}", response_model=User)
+async def get_user(user_id: UUID):
+    return find_user(user_id)
+
+
+@app.post("/api/v1/users", response_model=User, status_code=status.HTTP_201_CREATED)
 async def create_user(user: User):
     db.append(user)
     return user
 
-@app.delete("/api/v1/users/{user_id}")
-async def delete_user(user_id: str):
-    for user in db:
-        if str(user.id) == user_id:
-            db.remove(user)
-            return {"message": "User deleted successfully"}
-    raise HTTPException(status_code=404, detail=f"User with ID {user_id} not found")
 
-@app.put("/api/v1/users/{user_id}")
+@app.delete("/api/v1/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_user(user_id: UUID):
+    user = find_user(user_id)
+    db.remove(user)
+
+
+@app.put("/api/v1/users/{user_id}", response_model=User)
+@app.patch("/api/v1/users/{user_id}", response_model=User)
 async def update_user(user_id: UUID, updated_user: UserUpdate):
-    for user in db:
-        if(user.id == user_id):
-            if updated_user.first_name is not None:
-                user.first_name = updated_user.first_name
-            if updated_user.last_name is not None:
-                user.last_name = updated_user.last_name
-            if updated_user.middle_name is not None:
-                user.middle_name = updated_user.middle_name
-            if updated_user.gender is not None:
-                user.gender = updated_user.gender
-            if updated_user.roles is not None:
-                user.roles = updated_user.roles
-            return 
+    user = find_user(user_id)
+    update_data = updated_user.model_dump(exclude_unset=True)
 
-    raise HTTPException(status_code=404, detail=f"User with ID {user_id} not found")
+    for field, value in update_data.items():
+        setattr(user, field, value)
+
+    return user
